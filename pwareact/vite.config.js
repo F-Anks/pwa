@@ -28,6 +28,7 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'icons.svg', 'robots.txt'],
       workbox:{
         navigateFallback: `${base}index.html`,
+        navigateFallbackDenylist: [/^\/pwa\/pwa-geolocalizacion(?:\/|$)/],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
         globIgnores: ['**/screenshots/**']
       },

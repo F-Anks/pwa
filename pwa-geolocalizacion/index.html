@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="GeoPWA UTXJ — Mini PWA de geolocalización con Leaflet.js, Service Worker, rastreo continuo (watchPosition) y alerta de vibración háptica." />
+  <meta name="theme-color" content="#0d9488" />
+  <title>GeoPWA UTXJ — Acceso al Dispositivo en PWA</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+
+  <!-- Hoja de estilos de Leaflet.js -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Barra superior institucional y diagnóstico de PWA -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <img src="./icon-192.png" alt="Ícono GeoPWA UTXJ" class="brand-icon" width="44" height="44" />
+        <div>
+          <p class="eyebrow">UTXJ &middot; IDGS 10&deg; &middot; SEMANA 13 &middot; UNIDAD II LAB 1</p>
+          <h1 class="brand-title">GeoPWA UTXJ</h1>
+        </div>
+      </div>
+
+      <div class="status-pills" aria-label="Estado del entorno PWA">
+        <span id="badge-context" class="pill pill-neutral" title="Geolocation API y Service Worker requieren HTTPS o localhost">
+          <span class="pill-dot"></span>
+          <span id="badge-context-text">Verificando contexto...</span>
+        </span>
+        <span id="badge-perm" class="pill pill-neutral" title="Estado del permiso de geolocalización">
+          <span class="pill-dot"></span>
+          <span id="badge-perm-text">GPS: Sin consultar</span>
+        </span>
+        <span id="badge-sw" class="pill pill-neutral" title="Estado del Service Worker">
+          <span class="pill-dot"></span>
+          <span id="badge-sw-text">SW: Registrando...</span>
+        </span>
+        <span id="badge-net" class="pill pill-ok" title="Conectividad de red">
+          <span class="pill-dot"></span>
+          <span id="badge-net-text">Online</span>
+        </span>
+        <button id="btn-instalar" class="btn btn-install hidden" type="button">
+          Instalar PWA
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container workspace">
+    <!-- Columna izquierda: controles de Geolocation API + Reto de Ampliación -->
+    <aside class="control-column" aria-label="Panel de control de geolocalización">
+      <!-- Tarjeta 1: Geolocalización y Rastreo -->
+      <section class="card" aria-labelledby="sec-geo-title">
+        <div class="card-header">
+          <div>
+            <span class="section-tag">Geolocation API</span>
+            <h2 id="sec-geo-title" class="card-title">Ubicación y Rastreo GPS</h2>
+          </div>
+          <span id="watch-indicator" class="live-chip hidden">
+            <span class="pulse-dot"></span>
+            EN VIVO
+          </span>
+        </div>
+
+        <div class="action-grid">
+          <button id="btn-ubicar" class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M12 2v4m0 12v4M2 12h4m12 0h4"></path>
+            </svg>
+            Obtener Ubicación
+          </button>
+
+          <button id="btn-rastrear" class="btn btn-accent" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+            <span id="btn-rastrear-label">Iniciar Rastreo (watchPosition)</span>
+          </button>
+        </div>
+
+        <div class="coords-box" role="status" aria-live="polite">
+          <span class="coords-label">Coordenadas (Latitud, Longitud)</span>
+          <p id="coordenadas" class="coords-value">Esperando coordenadas...</p>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric">
+            <span class="metric-label">Precisión</span>
+            <strong id="metric-accuracy" class="metric-value">--</strong>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Velocidad</span>
+            <strong id="metric-speed" class="metric-value">--</strong>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Lecturas</span>
+            <strong id="metric-updates" class="metric-value">0</strong>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Recorrido</span>
+            <strong id="metric-traveled" class="metric-value">0 m</strong>
+          </div>
+        </div>
+
+        <div id="estado-geo" class="feedback-banner feedback-info" role="status" aria-live="polite">
+          Pulsa <strong>Obtener Ubicación</strong> o inicia <strong>watchPosition()</strong> para leer el sensor GPS del dispositivo.
+        </div>
+
+        <!-- Opciones de precisión (Paso 6) -->
+        <details class="options-accordion">
+          <summary>Opciones de precisión y manejo de caché (Paso 6)</summary>
+          <div class="options-body">
+            <label class="toggle-row" for="opt-high-accuracy">
+              <span>
+                <code>enableHighAccuracy</code>
+                <small>Activa chip GPS de alta precisión</small>
+              </span>
+              <input id="opt-high-accuracy" type="checkbox" checked />
+            </label>
+
+            <div class="options-inputs">
+              <label class="field">
+                <span><code>timeout</code> (ms)</span>
+                <input id="opt-timeout" type="number" min="2000" max="60000" step="1000" value="15000" />
+              </label>
+              <label class="field">
+                <span><code>maximumAge</code> (ms)</span>
+                <input id="opt-max-age" type="number" min="0" max="300000" step="1000" value="0" />
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <div class="secondary-actions">
+          <button id="btn-centrar" class="btn btn-ghost" type="button" disabled>Centrar mapa</button>
+          <button id="btn-limpiar-ruta" class="btn btn-ghost" type="button" disabled>Limpiar rastro</button>
+        </div>
+      </section>
+
+      <!-- Tarjeta 2: Reto de Ampliación (Destino + Vibration API) -->
+      <section id="card-destino" class="card card-challenge" aria-labelledby="sec-dest-title">
+        <div class="card-header">
+          <div>
+            <span class="section-tag section-tag-orange">Reto de Ampliación &middot; Vibration API</span>
+            <h2 id="sec-dest-title" class="card-title">Destino y Alerta Háptica</h2>
+          </div>
+          <span id="badge-vibrate" class="mini-tag">Verificando...</span>
+        </div>
+
+        <p class="helper-text">
+          Define un destino haciendo <strong>clic directamente en el mapa</strong>, eligiendo un punto rápido o ingresando coordenadas. Al entrar en el radio de llegada se activa la vibración háptica.
+        </p>
+
+        <div class="preset-row" aria-label="Destinos rápidos">
+          <button class="chip-btn" type="button" data-preset="utxj">UTXJ Xicotepec</button>
+          <button class="chip-btn" type="button" data-preset="cdmx">Zócalo CDMX</button>
+          <button id="btn-preset-actual" class="chip-btn" type="button" data-preset="actual">Mi ubicación actual</button>
+        </div>
+
+        <form id="form-destino" class="dest-form" novalidate>
+          <div class="dest-inputs">
+            <label class="field">
+              <span>Latitud destino</span>
+              <input id="dest-lat" type="number" step="any" placeholder="20.281700" required />
+            </label>
+            <label class="field">
+              <span>Longitud destino</span>
+              <input id="dest-lng" type="number" step="any" placeholder="-97.959700" required />
+            </label>
+            <label class="field field-radius">
+              <span>Radio llegada (m)</span>
+              <input id="dest-radio" type="number" min="10" max="5000" step="10" value="50" required />
+            </label>
+          </div>
+          <div class="dest-buttons">
+            <button id="btn-fijar-destino" class="btn btn-secondary" type="submit">Fijar Destino</button>
+            <button id="btn-quitar-destino" class="btn btn-ghost" type="button" disabled>Quitar</button>
+          </div>
+        </form>
+
+        <div class="distance-strip">
+          <div>
+            <span class="metric-label">Distancia al destino</span>
+            <strong id="distancia-destino" class="distance-value">Sin destino asignado</strong>
+          </div>
+          <span id="estado-llegada" class="arrival-pill arrival-idle">En espera</span>
+        </div>
+
+        <div id="alerta-llegada" class="arrival-banner hidden" role="alert">
+          <strong>¡Has llegado a tu destino!</strong>
+          <span>Te encuentras dentro del radio configurado. Pulsa el botón háptico o comprueba la vibración del dispositivo.</span>
+        </div>
+
+        <button id="btn-vibrar" class="btn btn-vibrate" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="7" y="4" width="10" height="16" rx="2"></rect>
+            <path d="M3 8v8M21 8v8M1 10v4M23 10v4"></path>
+          </svg>
+          <span id="btn-vibrar-text">Vibrar Dispositivo (Probar / Alerta de Llegada)</span>
+        </button>
+        <p id="estado-vibracion" class="vibrate-status" aria-live="polite"></p>
+      </section>
+    </aside>
+
+    <!-- Columna derecha: Mapa Interactivo Leaflet.js -->
+    <section class="map-column" aria-label="Mapa interactivo de ubicación">
+      <div class="map-shell">
+        <div class="map-toolbar">
+          <div class="map-toolbar-title">
+            <strong>Mapa Interactivo (Leaflet.js + OpenStreetMap)</strong>
+            <span id="map-hint" class="map-hint">Haz clic en el mapa para fijar un destino</span>
+          </div>
+          <div class="map-legend" aria-label="Leyenda del mapa">
+            <span class="legend-item"><i class="dot-teal"></i> Posición</span>
+            <span class="legend-item"><i class="dot-orange"></i> Destino</span>
+            <span class="legend-item"><i class="line-trail"></i> Rastro</span>
+          </div>
+        </div>
+
+        <div id="mapa" class="map-canvas" role="application" aria-label="Mapa interactivo de geolocalización"></div>
+
+        <div class="map-footer">
+          <span id="last-updated">Última lectura: --</span>
+          <span id="source-info">Motor: Geolocation API &middot; Caché: <code>geopwa-v1</code></span>
+        </div>
+      </div>
+
+      <!-- Panel de referencia técnica de la sesión -->
+      <details class="card reference-card">
+        <summary>Referencia de Laboratorio: PWA vs App Nativa y Simulación en Chrome DevTools</summary>
+        <div class="reference-content">
+          <div class="ref-block">
+            <h3>Simulación en Chrome DevTools (Paso 8)</h3>
+            <ol class="steps-list">
+              <li>Presiona <strong>F12</strong> para abrir DevTools y ve a <code>⋮ &rarr; More tools &rarr; Sensors</code>.</li>
+              <li>En <strong>Location</strong> selecciona una ciudad o elige <em>Other...</em> e ingresa latitud y longitud manuales.</li>
+              <li>Pulsa <strong>Obtener Ubicación</strong> o activa <strong>watchPosition()</strong> y cambia las coordenadas en <em>Sensors</em> para observar el rastro y la llegada al destino en tiempo real.</li>
+            </ol>
+          </div>
+
+          <div class="ref-block">
+            <h3>PWA frente a Aplicación Nativa</h3>
+            <div class="table-wrap">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>Característica</th>
+                    <th>Aplicación Web Progresiva</th>
+                    <th>Aplicación Nativa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Cámara y GPS</td>
+                    <td>Acceso directo con permiso</td>
+                    <td>Control total del sensor</td>
+                  </tr>
+                  <tr>
+                    <td>Bluetooth y NFC</td>
+                    <td>Soporte parcial según navegador</td>
+                    <td>Compatibilidad completa en SO</td>
+                  </tr>
+                  <tr>
+                    <td>Seguridad de Ejecución</td>
+                    <td>Sandbox aislado bajo HTTPS</td>
+                    <td>Permisos del sistema operativo</td>
+                  </tr>
+                  <tr>
+                    <td>Distribución</td>
+                    <td>Enlace web sin tienda</td>
+                    <td>Publicación en App Store / Play</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container footer-inner">
+      <span>Práctica Guiada Semana 13 &middot; Aplicaciones Web Progresivas &middot; UTXJ</span>
+      <span>Leaflet.js &middot; Geolocation API &middot; Vibration API &middot; Service Worker</span>
+    </div>
+  </footer>
+
+  <!-- Script de Leaflet.js -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="./app.js"></script>
+</body>
+</html>

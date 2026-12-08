@@ -1,4 +1,4 @@
-name: Deploy pwareact to GitHub Pages
+name: Deploy PWAs to GitHub Pages
 
 on:
   push:
@@ -32,9 +32,14 @@ jobs:
         working-directory: pwareact
         run: npm ci
 
-      - name: Build
+      - name: Build pwareact
         working-directory: pwareact
         run: npm run build
+
+      - name: Include pwa-geolocalizacion in Pages artifact
+        run: |
+          mkdir -p pwareact/dist/pwa-geolocalizacion
+          cp -r pwa-geolocalizacion/. pwareact/dist/pwa-geolocalizacion/
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
