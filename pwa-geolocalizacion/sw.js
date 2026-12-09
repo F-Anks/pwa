@@ -1,3 +1,4 @@
+// Paso 7: Registro y Caché del App Shell en Service Worker (v1.1)
 const CACHE_NAME = 'geopwa-v1';
 const RUNTIME_CACHE = 'geopwa-runtime-v1';
 const ASSETS = [

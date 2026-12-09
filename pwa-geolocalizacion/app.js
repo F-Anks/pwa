@@ -120,7 +120,7 @@ function obtenerOpcionesGeolocalizacion() {
 }
 
 /* ==========================================================================
-   Inicialización del Mapa (Leaflet.js)
+   Paso 5: Inicialización del Mapa (Leaflet.js + OpenStreetMap)
    ========================================================================== */
 
 function inicializarMapa() {
@@ -177,7 +177,7 @@ function crearIconoDestino() {
 }
 
 /* ==========================================================================
-   Geolocation API: getCurrentPosition & watchPosition
+   Pasos 4, 5 y 6: Geolocation API (getCurrentPosition, errores y watchPosition)
    ========================================================================== */
 
 function validarSoporteGeolocalizacion() {
@@ -279,6 +279,7 @@ function procesarPosicion(pos, desdeRastreo = false) {
   actualizarEvaluacionDestino();
 }
 
+// Paso 6: Gestión de permisos y códigos de error comunes (1, 2, 3)
 function manejarErrorGeolocalizacion(err) {
   let mensaje = `Error de geolocalización: ${err.message || 'desconocido'}.`;
 
@@ -304,6 +305,7 @@ function manejarErrorGeolocalizacion(err) {
   detenerRastreoSiActivo();
 }
 
+// Paso 5: Lógica principal al pulsar #btn-ubicar (getCurrentPosition -> #coordenadas + mapa Leaflet)
 function solicitarUbicacionUnica() {
   if (!validarSoporteGeolocalizacion()) return;
 
